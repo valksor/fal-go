@@ -1,4 +1,4 @@
-package fal
+package stream
 
 import (
 	"context"
@@ -6,7 +6,26 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/valksor/fal-go/option"
+	"github.com/valksor/fal-go/transport"
 )
+
+type stubAuth struct{}
+
+func (stubAuth) AuthHeader(ctx context.Context) (string, error) { return "Key test", nil }
+
+func testCore(srv *httptest.Server) *transport.Core {
+	return transport.NewCore(transport.Config{
+		HTTPClient: srv.Client(),
+		RunBase:    srv.URL,
+		QueueBase:  srv.URL,
+		RestBase:   srv.URL,
+		CDNBase:    srv.URL,
+		UserAgent:  "fal-go-test",
+		Auth:       stubAuth{},
+	})
+}
 
 func sseServer(t *testing.T) *httptest.Server {
 	t.Helper()
@@ -33,10 +52,10 @@ func sseServer(t *testing.T) *httptest.Server {
 func TestStreamPartialAndMultiline(t *testing.T) {
 	srv := sseServer(t)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
 	var got []float64
-	for ev, err := range c.Stream(context.Background(), "fal-ai/fast-sdxl", map[string]any{}) {
+	for ev, err := range Stream(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{}, option.ResolveStream()) {
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -54,10 +73,10 @@ func TestStreamPartialAndMultiline(t *testing.T) {
 func TestStreamEarlyBreak(t *testing.T) {
 	srv := sseServer(t)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
 	count := 0
-	for ev, err := range c.Stream(context.Background(), "fal-ai/fast-sdxl", map[string]any{}) {
+	for ev, err := range Stream(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{}, option.ResolveStream()) {
 		if err != nil {
 			t.Fatal(err)
 		}
