@@ -1,6 +1,27 @@
 package status
 
-import "testing"
+import (
+	"testing"
+)
+
+// TestIsStatusMarkers calls the unexported marker methods on each concrete type
+// so they register as covered. The methods are empty by design (sealed interface),
+// so this is white-box coverage only.
+func TestIsStatusMarkers(t *testing.T) {
+	t.Parallel()
+
+	Queued{Position: 1}.isStatus()
+	InProgress{}.isStatus()
+	Completed{}.isStatus()
+}
+
+func TestParseInvalidJSON(t *testing.T) {
+	t.Parallel()
+
+	if _, err := Parse([]byte(`{not json`)); err == nil {
+		t.Error("expected error for invalid JSON")
+	}
+}
 
 func TestParse(t *testing.T) {
 	q, err := Parse([]byte(`{"status":"IN_QUEUE","queue_position":3}`))

@@ -13,9 +13,15 @@ import (
 	"github.com/valksor/fal-go/errs"
 )
 
-const (
+// maxAttempts and baseDelay are var (not const) only so SetRetryParamsForTest in
+// export_test.go can shrink them for fast, deterministic retry tests. Nothing in
+// non-test code mutates them; do not add a production setter.
+var (
 	maxAttempts = 10
 	baseDelay   = 100 * time.Millisecond
+)
+
+const (
 	// maxRetryWait caps a single backoff before jitter. It mirrors the Python
 	// fal-client *sync* client's cap (the async client uses 10s, but this Go
 	// client exposes a single context-driven, sync-shaped API and has no async

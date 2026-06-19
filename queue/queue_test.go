@@ -384,6 +384,105 @@ func TestGetCompletedWithError(t *testing.T) {
 	}
 }
 
+// --- pkg-level Status / Result / Cancel wrappers ---
+
+// TestPkgStatus calls the pkg-level Status function, which is a thin GetHandle +
+// h.Status wrapper. The queueServer already serves the status endpoint so we
+// reuse it.
+func TestPkgStatus(t *testing.T) {
+	srv := queueServer(t, []string{"IN_QUEUE"}, 0)
+	defer srv.Close()
+	core := testCore(srv)
+
+	st, err := Status(context.Background(), core, "fal-ai/fast-sdxl", "req-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.(status.Queued); !ok {
+		t.Errorf("status type = %T, want Queued", st)
+	}
+}
+
+// TestPkgStatusInvalidApp verifies that a bad app id propagates through Status.
+func TestPkgStatusInvalidApp(t *testing.T) {
+	core := transport.NewCore(transport.Config{QueueBase: "https://queue.example", Auth: stubAuth{}})
+	_, err := Status(context.Background(), core, "", "req-1", false)
+	if err == nil {
+		t.Fatal("expected error for empty application id")
+	}
+}
+
+// TestPkgResult calls the pkg-level Result function on a server that immediately
+// returns COMPLETED and provides a result payload.
+func TestPkgResult(t *testing.T) {
+	srv := queueServer(t, []string{"COMPLETED"}, 0)
+	defer srv.Close()
+	core := testCore(srv)
+
+	res, err := Result(context.Background(), core, "fal-ai/fast-sdxl", "req-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ok := res.(map[string]any)
+	if !ok || m["image"] != "ok" {
+		t.Errorf("result = %v", res)
+	}
+}
+
+// TestPkgResultInvalidApp verifies that a bad app id propagates through Result.
+func TestPkgResultInvalidApp(t *testing.T) {
+	core := transport.NewCore(transport.Config{QueueBase: "https://queue.example", Auth: stubAuth{}})
+	_, err := Result(context.Background(), core, "", "req-1")
+	if err == nil {
+		t.Fatal("expected error for empty application id")
+	}
+}
+
+// TestPkgCancel calls the pkg-level Cancel function against the queueServer
+// which has a no-op PUT /cancel endpoint, so the call must succeed.
+func TestPkgCancel(t *testing.T) {
+	srv := queueServer(t, []string{"IN_PROGRESS"}, 0)
+	defer srv.Close()
+	core := testCore(srv)
+
+	if err := Cancel(context.Background(), core, "fal-ai/fast-sdxl", "req-1"); err != nil {
+		t.Fatalf("Cancel returned unexpected error: %v", err)
+	}
+}
+
+// TestPkgCancelInvalidApp verifies that a bad app id propagates through Cancel.
+func TestPkgCancelInvalidApp(t *testing.T) {
+	core := transport.NewCore(transport.Config{QueueBase: "https://queue.example", Auth: stubAuth{}})
+	if err := Cancel(context.Background(), core, "", "req-1"); err == nil {
+		t.Fatal("expected error for empty application id")
+	}
+}
+
+// TestPkgCancelServerError verifies that a 4xx from the cancel endpoint surfaces
+// as *errs.HTTPError.
+func TestPkgCancelServerError(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT /fal-ai/fast-sdxl/requests/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"detail":"not allowed"}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	core := testCore(srv)
+
+	err := Cancel(context.Background(), core, "fal-ai/fast-sdxl", "req-1")
+	if err == nil {
+		t.Fatal("expected error from 403 response")
+	}
+	var he *errs.HTTPError
+	if !errors.As(err, &he) {
+		t.Fatalf("expected *errs.HTTPError, got %T: %v", err, err)
+	}
+	if he.StatusCode != http.StatusForbidden {
+		t.Errorf("status code = %d, want 403", he.StatusCode)
+	}
+}
+
 // A non-retryable failure on the result fetch surfaces as *HTTPError. 500 is not
 // in the retry set (retry.go: 408/409/429 always; 502/503/504 only under the
 // ingress heuristic), so it fails on the first attempt with no backoff loop.
