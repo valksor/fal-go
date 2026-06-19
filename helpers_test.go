@@ -10,10 +10,6 @@ import (
 func testClient(t *testing.T, server *httptest.Server) *Client {
 	t.Helper()
 	c := New(WithKey("test-key"), WithHTTPClient(server.Client()))
-	c.runBase = server.URL
-	c.queueBase = server.URL
-	c.restBase = server.URL
-	c.cdnBase = server.URL
-	c.authBase = server.URL
+	c.SetBasesForTest(server.URL)
 	return c
 }

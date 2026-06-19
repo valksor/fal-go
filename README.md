@@ -132,6 +132,36 @@ handle for a request you already have an id for.
 
 Inspect with `errors.As`.
 
+## Package layout
+
+The top-level `fal` package is the entry point — construct a `*fal.Client` (or use
+the package-level functions) and call its flat methods. Everything it returns and
+accepts is re-exported here, so **importing `github.com/valksor/fal-go` alone is
+enough** for normal use.
+
+The implementation is organized into focused, public sub-packages that share one
+HTTP core; import them directly only if you want a narrower dependency:
+
+| Package | Responsibility |
+|---|---|
+| `transport` | HTTP engine: request building, retry/backoff, CDN token cache |
+| `auth` | credential resolution (key, key-id+secret, login-token refresh) |
+| `option` | functional options (`WithX`/`OnX`) and the resolved `CallOptions` |
+| `run`, `queue`, `stream`, `upload`, `realtime` | the feature operations |
+| `appid`, `status`, `storage`, `encode`, `errs` | leaf types and helpers (`errs` is so named to avoid shadowing the stdlib `errors`) |
+
+The `fal.*` names (`fal.Status`, `fal.RequestHandle`, `fal.WithLogs`, …) are
+aliases/re-exports of these packages' symbols, so they stay interchangeable —
+e.g. `errors.As(err, new(*fal.HTTPError))` matches an error built inside
+`transport`.
+
+The stable, supported surface is the top-level `fal` package. The sub-packages
+are public for narrower dependencies, but a few of their symbols are plumbing
+rather than API: build a client only with `fal.New` (do not construct
+`transport.Core` yourself), and treat `option.CallOptions` as an internal
+resolution type — configure calls with the `fal.WithX` options, not by building a
+`CallOptions` directly.
+
 ## Migrating from the Python `fal-client`
 
 | Python | Go |
