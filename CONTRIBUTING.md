@@ -51,6 +51,8 @@ automatically on commit.
 - **Context**: pass `context.Context` as the first argument to cancelable calls.
 - **Formatting**: `gofumpt` (with `-extra`) and `goimports`; `make quality`
   applies both.
+- **Tests**: live in the subpackage they exercise; the root `fal` package keeps
+  only `example_test.go` (runnable godoc examples of the public facade).
 - Keep behavioral parity with the Python `fal-client` — this SDK is a deliberate
   1:1 port. Note any intentional divergence in the PR description.
 

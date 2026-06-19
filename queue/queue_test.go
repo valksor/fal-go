@@ -1,4 +1,4 @@
-package fal
+package queue
 
 import (
 	"context"
@@ -9,7 +9,31 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/valksor/fal-go/errs"
+	"github.com/valksor/fal-go/option"
+	"github.com/valksor/fal-go/status"
+	"github.com/valksor/fal-go/transport"
 )
+
+type stubAuth struct{}
+
+func (stubAuth) AuthHeader(ctx context.Context) (string, error) { return "Key test", nil }
+
+func testCore(srv *httptest.Server) *transport.Core {
+	return transport.NewCore(transport.Config{
+		HTTPClient: srv.Client(),
+		// Subscribe fetches the completed result on a context bounded by
+		// DefaultTimeout (queue.go); a zero value would expire immediately.
+		DefaultTimeout: 30 * time.Second,
+		RunBase:        srv.URL,
+		QueueBase:      srv.URL,
+		RestBase:       srv.URL,
+		CDNBase:        srv.URL,
+		UserAgent:      "fal-go-test",
+		Auth:           stubAuth{},
+	})
+}
 
 // queueServer is a stateful fake of the fal queue for one request id.
 func queueServer(t *testing.T, statuses []string, resultSleep time.Duration) *httptest.Server {
@@ -46,9 +70,29 @@ func queueServer(t *testing.T, statuses []string, resultSleep time.Duration) *ht
 	return httptest.NewServer(mux)
 }
 
+// GetHandle makes no network call — it only constructs the request URLs from the
+// application id — so it needs no server, just a core with a fixed QueueBase.
+func TestGetHandleDropsAppPath(t *testing.T) {
+	// from_request_id builds the queue base from namespace/owner/alias only; any
+	// trailing app path on the endpoint id is dropped.
+	core := transport.NewCore(transport.Config{QueueBase: "https://queue.example", Auth: stubAuth{}})
+	h, err := GetHandle(core, "fal-ai/fast-sdxl/txt2img", "req-9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "https://queue.example/fal-ai/fast-sdxl/requests/req-9"
+	if h.ResponseURL != want {
+		t.Errorf("ResponseURL = %q, want %q", h.ResponseURL, want)
+	}
+	if h.StatusURL != want+"/status" || h.CancelURL != want+"/cancel" {
+		t.Errorf("status/cancel URLs = %q / %q", h.StatusURL, h.CancelURL)
+	}
+}
+
 func TestSubscribeClientTimeoutSetsStartTimeoutHeader(t *testing.T) {
 	// A client_timeout > 1s also bounds the server-side queue wait via the
-	// X-Fal-Request-Timeout header, mirroring the Python client.
+	// X-Fal-Request-Timeout header, mirroring the Python client. The rule fires
+	// only when no explicit start timeout is set, so WithStartTimeout is omitted.
 	var gotTimeout string
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /fal-ai/fast-sdxl", func(w http.ResponseWriter, r *http.Request) {
@@ -65,10 +109,10 @@ func TestSubscribeClientTimeoutSetsStartTimeoutHeader(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	if _, err := c.Subscribe(context.Background(), "fal-ai/fast-sdxl", map[string]any{},
-		WithInterval(time.Millisecond), WithClientTimeout(5*time.Second)); err != nil {
+	if _, err := Subscribe(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{},
+		option.ResolveSubscribe(option.WithInterval(time.Millisecond), option.WithClientTimeout(5*time.Second))); err != nil {
 		t.Fatal(err)
 	}
 	if gotTimeout != "5" {
@@ -79,23 +123,25 @@ func TestSubscribeClientTimeoutSetsStartTimeoutHeader(t *testing.T) {
 func TestSubscribeCallbackSequence(t *testing.T) {
 	srv := queueServer(t, []string{"IN_QUEUE", "IN_PROGRESS", "COMPLETED"}, 0)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
 	var seq []string
-	res, err := c.Subscribe(
-		context.Background(), "fal-ai/fast-sdxl", map[string]any{"prompt": "x"},
-		WithInterval(time.Millisecond),
-		OnEnqueue(func(id string) { seq = append(seq, "enqueue:"+id) }),
-		OnQueueUpdate(func(s Status) {
-			switch s.(type) {
-			case Queued:
-				seq = append(seq, "update:IN_QUEUE")
-			case InProgress:
-				seq = append(seq, "update:IN_PROGRESS")
-			case Completed:
-				seq = append(seq, "update:COMPLETED")
-			}
-		}),
+	res, err := Subscribe(
+		context.Background(), core, "fal-ai/fast-sdxl", map[string]any{"prompt": "x"},
+		option.ResolveSubscribe(
+			option.WithInterval(time.Millisecond),
+			option.OnEnqueue(func(id string) { seq = append(seq, "enqueue:"+id) }),
+			option.OnQueueUpdate(func(s status.Status) {
+				switch s.(type) {
+				case status.Queued:
+					seq = append(seq, "update:IN_QUEUE")
+				case status.InProgress:
+					seq = append(seq, "update:IN_PROGRESS")
+				case status.Completed:
+					seq = append(seq, "update:COMPLETED")
+				}
+			}),
+		),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -119,10 +165,10 @@ func TestSubscribeTimeoutAfterCompleted(t *testing.T) {
 	// vs 100ms timeout) keeps the assertion robust on slow CI.
 	srv := queueServer(t, []string{"COMPLETED"}, 300*time.Millisecond)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	res, err := c.Subscribe(context.Background(), "fal-ai/fast-sdxl", map[string]any{},
-		WithInterval(time.Millisecond), WithClientTimeout(100*time.Millisecond))
+	res, err := Subscribe(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{},
+		option.ResolveSubscribe(option.WithInterval(time.Millisecond), option.WithClientTimeout(100*time.Millisecond)))
 	if err != nil {
 		t.Fatalf("expected success despite tight client timeout, got %v", err)
 	}
@@ -147,9 +193,9 @@ func TestSubscribeCompletedWithError(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	_, err := c.Subscribe(context.Background(), "fal-ai/fast-sdxl", map[string]any{}, WithInterval(time.Millisecond))
+	_, err := Subscribe(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{}, option.ResolveSubscribe(option.WithInterval(time.Millisecond)))
 	if err == nil {
 		t.Fatal("expected error from COMPLETED-with-error status")
 	}
@@ -163,7 +209,7 @@ func TestSubscribeContextCanceled(t *testing.T) {
 	// the raw context.Canceled must propagate (not a *TimeoutError).
 	srv := queueServer(t, []string{"IN_PROGRESS"}, 0)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -171,7 +217,7 @@ func TestSubscribeContextCanceled(t *testing.T) {
 		cancel()
 	}()
 
-	_, err := c.Subscribe(ctx, "fal-ai/fast-sdxl", map[string]any{}, WithInterval(5*time.Millisecond))
+	_, err := Subscribe(ctx, core, "fal-ai/fast-sdxl", map[string]any{}, option.ResolveSubscribe(option.WithInterval(5*time.Millisecond)))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled, got %T: %v", err, err)
 	}
@@ -181,11 +227,11 @@ func TestSubscribeClientTimeout(t *testing.T) {
 	// Never completes -> client timeout fires while polling.
 	srv := queueServer(t, []string{"IN_PROGRESS"}, 0)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	_, err := c.Subscribe(context.Background(), "fal-ai/fast-sdxl", map[string]any{},
-		WithInterval(5*time.Millisecond), WithClientTimeout(30*time.Millisecond))
-	var te *TimeoutError
+	_, err := Subscribe(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{},
+		option.ResolveSubscribe(option.WithInterval(5*time.Millisecond), option.WithClientTimeout(30*time.Millisecond)))
+	var te *errs.TimeoutError
 	if !errors.As(err, &te) {
 		t.Fatalf("expected *TimeoutError, got %T: %v", err, err)
 	}
@@ -197,9 +243,9 @@ func TestSubscribeClientTimeout(t *testing.T) {
 func TestSubmitAndResult(t *testing.T) {
 	srv := queueServer(t, []string{"COMPLETED"}, 0)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	h, err := c.Submit(context.Background(), "fal-ai/fast-sdxl", map[string]any{})
+	h, err := Submit(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{}, option.ResolveSubmit())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,14 +265,14 @@ func TestSubmitAndResult(t *testing.T) {
 func TestIterEventsSequence(t *testing.T) {
 	srv := queueServer(t, []string{"IN_QUEUE", "IN_PROGRESS", "COMPLETED"}, 0)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	h, err := c.Submit(context.Background(), "fal-ai/fast-sdxl", map[string]any{})
+	h, err := Submit(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{}, option.ResolveSubmit())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	var got []Status
+	var got []status.Status
 	for st, err := range h.IterEvents(context.Background(), false, time.Millisecond) {
 		if err != nil {
 			t.Fatalf("IterEvents yielded error: %v", err)
@@ -237,13 +283,13 @@ func TestIterEventsSequence(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("yielded %d statuses, want 3: %v", len(got), got)
 	}
-	if _, ok := got[0].(Queued); !ok {
+	if _, ok := got[0].(status.Queued); !ok {
 		t.Errorf("got[0] = %T, want Queued", got[0])
 	}
-	if _, ok := got[1].(InProgress); !ok {
+	if _, ok := got[1].(status.InProgress); !ok {
 		t.Errorf("got[1] = %T, want InProgress", got[1])
 	}
-	if _, ok := got[2].(Completed); !ok {
+	if _, ok := got[2].(status.Completed); !ok {
 		t.Errorf("got[2] = %T, want Completed", got[2])
 	}
 }
@@ -264,9 +310,9 @@ func TestIterEventsEarlyBreak(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	h, err := c.Submit(context.Background(), "fal-ai/fast-sdxl", map[string]any{})
+	h, err := Submit(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{}, option.ResolveSubmit())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,9 +329,9 @@ func TestIterEventsEarlyBreak(t *testing.T) {
 func TestIterEventsCanceledContext(t *testing.T) {
 	srv := queueServer(t, []string{"IN_PROGRESS"}, 0)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	h, err := c.Submit(context.Background(), "fal-ai/fast-sdxl", map[string]any{})
+	h, err := Submit(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{}, option.ResolveSubmit())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,9 +370,9 @@ func TestGetCompletedWithError(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	h, err := c.Submit(context.Background(), "fal-ai/fast-sdxl", map[string]any{})
+	h, err := Submit(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{}, option.ResolveSubmit())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,14 +402,14 @@ func TestGetResultFetchError(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	h, err := c.Submit(context.Background(), "fal-ai/fast-sdxl", map[string]any{})
+	h, err := Submit(context.Background(), core, "fal-ai/fast-sdxl", map[string]any{}, option.ResolveSubmit())
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = h.Get(context.Background())
-	var httpErr *HTTPError
+	var httpErr *errs.HTTPError
 	if !errors.As(err, &httpErr) {
 		t.Fatalf("expected *HTTPError, got %T: %v", err, err)
 	}

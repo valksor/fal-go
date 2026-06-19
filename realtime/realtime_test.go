@@ -1,4 +1,4 @@
-package fal
+package realtime
 
 import (
 	"context"
@@ -10,7 +10,26 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/valksor/fal-go/option"
+	"github.com/valksor/fal-go/transport"
 )
+
+type stubAuth struct{}
+
+func (stubAuth) AuthHeader(ctx context.Context) (string, error) { return "Key test", nil }
+
+func testCore(srv *httptest.Server) *transport.Core {
+	return transport.NewCore(transport.Config{
+		HTTPClient: srv.Client(),
+		RunBase:    srv.URL,
+		QueueBase:  srv.URL,
+		RestBase:   srv.URL,
+		CDNBase:    srv.URL,
+		UserAgent:  "fal-go-test",
+		Auth:       stubAuth{},
+	})
+}
 
 func wsServer(t *testing.T, errorFrame bool) *httptest.Server {
 	t.Helper()
@@ -42,12 +61,12 @@ func wsServer(t *testing.T, errorFrame bool) *httptest.Server {
 func TestRealtimeEcho(t *testing.T) {
 	srv := wsServer(t, false)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	conn, err := c.Realtime(ctx, "fal-ai/fast-sdxl", WithJWT(false))
+	conn, err := Realtime(ctx, core, "fal-ai/fast-sdxl", option.ResolveRealtime(option.WithJWT(false)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,12 +90,12 @@ func TestRealtimeLargeMessage(t *testing.T) {
 	// matching the Python client's max_size=None.
 	srv := wsServer(t, false)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	conn, err := c.Realtime(ctx, "fal-ai/fast-sdxl", WithJWT(false))
+	conn, err := Realtime(ctx, core, "fal-ai/fast-sdxl", option.ResolveRealtime(option.WithJWT(false)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,9 +115,11 @@ func TestRealtimeLargeMessage(t *testing.T) {
 }
 
 func TestRealtimeMaxBufferingValidation(t *testing.T) {
-	c := New(WithKey("k"))
-	// Out-of-range max_buffering is rejected before any dial/auth.
-	if _, err := c.WSConnect(context.Background(), "fal-ai/fast-sdxl", WithJWT(false), WithMaxBuffering(99)); err == nil {
+	// Out-of-range max_buffering is rejected in dialWS before any dial/auth, so no
+	// server is needed.
+	core := transport.NewCore(transport.Config{Auth: stubAuth{}})
+	if _, err := WSConnect(context.Background(), core, "fal-ai/fast-sdxl",
+		option.ResolveRealtime(option.WithJWT(false), option.WithMaxBuffering(99))); err == nil {
 		t.Error("expected error for max_buffering=99 (must be 1..60)")
 	}
 }
@@ -106,12 +127,12 @@ func TestRealtimeMaxBufferingValidation(t *testing.T) {
 func TestRealtimeErrorFrame(t *testing.T) {
 	srv := wsServer(t, true)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	conn, err := c.Realtime(ctx, "fal-ai/fast-sdxl", WithJWT(false))
+	conn, err := Realtime(ctx, core, "fal-ai/fast-sdxl", option.ResolveRealtime(option.WithJWT(false)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +142,7 @@ func TestRealtimeErrorFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = conn.Recv(ctx)
-	var re *RealtimeError
+	var re *Error
 	if !errors.As(err, &re) {
 		t.Fatalf("expected *RealtimeError, got %T: %v", err, err)
 	}

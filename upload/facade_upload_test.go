@@ -1,24 +1,17 @@
-package fal
+package upload
 
 import (
 	"context"
 	"fmt"
+	"image"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
-)
 
-func cdnTokenHandler(calls *atomic.Int32) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		exp := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
-		fmt.Fprintf(w, `{"token":"cdntok","token_type":"Bearer","base_url":%q,"expires_at":%q}`,
-			"http://"+r.Host, exp)
-	}
-}
+	"github.com/valksor/fal-go/option"
+)
 
 func TestUploadSinglePart(t *testing.T) {
 	var tokenCalls atomic.Int32
@@ -32,9 +25,9 @@ func TestUploadSinglePart(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	url, err := c.Upload(context.Background(), []byte("hello"), "text/plain", "h.txt")
+	url, err := Upload(context.Background(), core, []byte("hello"), "text/plain", "h.txt", option.ResolveUpload())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,12 +45,12 @@ func TestUploadConcurrentTokenFetchedOnce(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			if _, err := c.Upload(context.Background(), []byte("x"), "text/plain", ""); err != nil {
+			if _, err := Upload(context.Background(), core, []byte("x"), "text/plain", "", option.ResolveUpload()); err != nil {
 				t.Error(err)
 			}
 		})
@@ -83,9 +76,9 @@ func TestUploadFallbackOnNonAuthError(t *testing.T) {
 	mux.HandleFunc("PUT /gcs-put", func(w http.ResponseWriter, r *http.Request) {})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	url, err := c.Upload(context.Background(), []byte("x"), "text/plain", "f", WithFallbackRepository("fal"))
+	url, err := Upload(context.Background(), core, []byte("x"), "text/plain", "f", option.ResolveUpload(option.WithFallbackRepository("fal")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,9 +104,9 @@ func TestUploadFallsBackOnAuthError(t *testing.T) {
 	mux.HandleFunc("PUT /gcs-put", func(w http.ResponseWriter, r *http.Request) {})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	url, err := c.Upload(context.Background(), []byte("x"), "text/plain", "f", WithFallbackRepository("fal"))
+	url, err := Upload(context.Background(), core, []byte("x"), "text/plain", "f", option.ResolveUpload(option.WithFallbackRepository("fal")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,9 +132,9 @@ func TestUploadDefaultChainFallsBackToFal(t *testing.T) {
 	mux.HandleFunc("PUT /gcs-put", func(w http.ResponseWriter, r *http.Request) {})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	url, err := c.Upload(context.Background(), []byte("x"), "text/plain", "f")
+	url, err := Upload(context.Background(), core, []byte("x"), "text/plain", "f", option.ResolveUpload())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,9 +156,10 @@ func TestUploadImageEmptyFormatDefaultsJPEG(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := testClient(t, srv)
+	core := testCore(srv)
 
-	if _, err := c.UploadImage(context.Background(), testImage(), ""); err != nil {
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	if _, err := UploadImage(context.Background(), core, img, "", option.ResolveUpload()); err != nil {
 		t.Fatal(err)
 	}
 	if gotContentType != "image/jpeg" {
