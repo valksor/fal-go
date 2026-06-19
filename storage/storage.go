@@ -79,6 +79,7 @@ func (s *Settings) expirationDurationSeconds() (int, bool, error) {
 		if s.ExpiresInSeconds <= 0 {
 			return 0, false, &errs.Error{Message: "fal: ExpiresInSeconds must be greater than 0"}
 		}
+
 		return s.ExpiresInSeconds, true, nil
 	}
 	if s.ExpiresIn == "" || s.ExpiresIn == ExpireNever {
@@ -88,6 +89,7 @@ func (s *Settings) expirationDurationSeconds() (int, bool, error) {
 	if !ok {
 		return 0, false, &errs.Error{Message: "fal: invalid expiration: " + string(s.ExpiresIn)}
 	}
+
 	return secs, true, nil
 }
 
@@ -113,5 +115,6 @@ func (s *Settings) LifecycleJSON() (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
+
 	return string(b), true, nil
 }

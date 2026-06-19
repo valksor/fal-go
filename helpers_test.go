@@ -11,5 +11,6 @@ func testClient(t *testing.T, server *httptest.Server) *Client {
 	t.Helper()
 	c := New(WithKey("test-key"), WithHTTPClient(server.Client()))
 	c.SetBasesForTest(server.URL)
+
 	return c
 }

@@ -60,7 +60,7 @@ func multipartUpload(ctx context.Context, core *transport.Core, data []byte, con
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(multipartConcurrency)
-	for i := 0; i < numParts; i++ {
+	for i := range numParts {
 		idx := i
 		start := idx * multipartChunkSize
 		end := min(start+multipartChunkSize, len(data))
@@ -70,6 +70,7 @@ func multipartUpload(ctx context.Context, core *transport.Core, data []byte, con
 				return err
 			}
 			etags[idx] = etag
+
 			return nil
 		})
 	}
@@ -86,7 +87,10 @@ func multipartUpload(ctx context.Context, core *transport.Core, data []byte, con
 	for i, et := range etags {
 		parts[i] = part{PartNumber: i + 1, ETag: et}
 	}
-	body, _ := json.Marshal(map[string]any{"parts": parts})
+	body, err := json.Marshal(map[string]any{"parts": parts})
+	if err != nil {
+		return "", err
+	}
 	completeReq, err := http.NewRequestWithContext(ctx, http.MethodPost, init.AccessURL+"/multipart/"+url.PathEscape(init.UploadID)+"/complete", bytes.NewReader(body))
 	if err != nil {
 		return "", err
@@ -97,6 +101,7 @@ func multipartUpload(ctx context.Context, core *transport.Core, data []byte, con
 	if err := core.DoJSON(completeReq, nil); err != nil {
 		return "", err
 	}
+
 	return init.AccessURL, nil
 }
 
@@ -111,7 +116,7 @@ func uploadPart(ctx context.Context, core *transport.Core, tok transport.Token, 
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Accept-Encoding", "identity")
 
-	resp, err := core.Do(req)
+	resp, err := core.Do(req) //nolint:bodyclose // body closed via transport.DrainAndClose below
 	if err != nil {
 		return "", err
 	}
@@ -120,5 +125,6 @@ func uploadPart(ctx context.Context, core *transport.Core, tok transport.Token, 
 	if etag == "" {
 		return "", &errs.Error{Message: "fal: multipart part " + strconv.Itoa(partNum) + " returned no ETag"}
 	}
+
 	return etag, nil
 }

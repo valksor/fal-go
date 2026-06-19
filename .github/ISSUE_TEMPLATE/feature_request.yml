@@ -1,0 +1,51 @@
+name: Feature Request
+description: Suggest a new feature or improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use Case
+      description: What problem are you trying to solve? Describe the situation where you need this feature.
+      placeholder: "When I'm working on..., I need to..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: current-workaround
+    attributes:
+      label: Current Workaround
+      description: How do you currently handle this? If there's no workaround, say so.
+      placeholder: "Currently I work around this by..."
+    validations:
+      required: false
+
+  - type: textarea
+    id: proposed-solution
+    attributes:
+      label: Proposed Solution
+      description: Describe what you'd like to see. Include example Go usage if possible.
+      placeholder: "I'd like to be able to..."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: parity
+    attributes:
+      label: Does the Python fal-client already do this?
+      description: This SDK is a 1:1 port of the Python client, so parity requests are prioritized.
+      options:
+        - "Yes — the Python client supports it"
+        - "No — this would be a Go-specific addition"
+        - "Not sure"
+    validations:
+      required: true
+
+  - type: textarea
+    id: benefit
+    attributes:
+      label: Who else would benefit?
+      description: Would this help other users? Is this specific to your workflow or broadly useful?
+    validations:
+      required: false

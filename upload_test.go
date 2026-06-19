@@ -55,14 +55,12 @@ func TestUploadConcurrentTokenFetchedOnce(t *testing.T) {
 	c := testClient(t, srv)
 
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 8 {
+		wg.Go(func() {
 			if _, err := c.Upload(context.Background(), []byte("x"), "text/plain", ""); err != nil {
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if got := tokenCalls.Load(); got != 1 {

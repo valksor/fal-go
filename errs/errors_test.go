@@ -13,7 +13,7 @@ func TestNewHTTPErrorRedactsCredentialHeaders(t *testing.T) {
 		"Content-Type":    {"application/json"},
 	}
 	e := NewHTTPError(403, []byte(`{"detail":"nope","error_type":"forbidden"}`), h)
-	if e.StatusCode != 403 {
+	if e.StatusCode != http.StatusForbidden {
 		t.Errorf("StatusCode = %d, want 403", e.StatusCode)
 	}
 	if e.Message != "nope" {

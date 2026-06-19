@@ -85,6 +85,7 @@ func (m *Manager) AuthHeader(ctx context.Context) (string, error) {
 			return "", err
 		}
 	}
+
 	return "Bearer " + m.creds.token, nil
 }
 
@@ -122,8 +123,10 @@ func (m *Manager) resolveCredentials() (credentials, error) {
 				creds.expiresAt = exp
 			}
 		}
+
 		return creds, nil
 	}
+
 	return credentials{}, &errs.MissingCredentialsError{}
 }
 
@@ -133,6 +136,7 @@ func (m *Manager) tokenFile() string {
 	if m.tokenFilePath != "" {
 		return m.tokenFilePath
 	}
+
 	return filepath.Join(falHomeDir(), "auth0_token")
 }
 
@@ -146,18 +150,19 @@ func falHomeDir() string {
 	if err != nil {
 		return ".fal"
 	}
+
 	return filepath.Join(home, ".fal")
 }
 
 // readTokenFile reads the refresh token (first non-empty line) and optional access
 // token (second non-empty line) from the login-token file.
-func readTokenFile(path string) (refresh, access string, err error) {
+func readTokenFile(path string) (refresh, access string, err error) { //nolint:nonamedreturns // named returns document the (refresh, access) result pair
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", "", err
 	}
 	var lines []string
-	for _, l := range strings.Split(string(data), "\n") {
+	for l := range strings.SplitSeq(string(data), "\n") {
 		if s := strings.TrimSpace(l); s != "" {
 			lines = append(lines, s)
 		}
@@ -169,6 +174,7 @@ func readTokenFile(path string) (refresh, access string, err error) {
 	if len(lines) > 1 {
 		access = lines[1]
 	}
+
 	return refresh, access, nil
 }
 
@@ -190,6 +196,7 @@ func decodeJWTExp(token string) (time.Time, bool) {
 	if err := json.Unmarshal(payload, &claims); err != nil || claims.Exp == 0 {
 		return time.Time{}, false
 	}
+
 	return time.Unix(claims.Exp, 0), true
 }
 
@@ -218,7 +225,7 @@ func (m *Manager) refreshBearer(ctx context.Context) error {
 	if err != nil {
 		return &errs.Error{Message: "fal: refreshing token: " + err.Error()}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return &errs.Error{Message: "fal: reading token response: " + err.Error()}
@@ -253,6 +260,7 @@ func (m *Manager) refreshBearer(ctx context.Context) error {
 		m.creds.expiresAt = time.Now().Add(time.Hour)
 	}
 	m.writeTokenFile()
+
 	return nil
 }
 

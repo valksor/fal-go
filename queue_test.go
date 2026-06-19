@@ -18,7 +18,7 @@ func queueServer(t *testing.T, statuses []string, resultSleep time.Duration) *ht
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /fal-ai/fast-sdxl", func(w http.ResponseWriter, r *http.Request) {
 		base := "http://" + r.Host + "/fal-ai/fast-sdxl/requests/req-1"
-		fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
+		_, _ = fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
 			base, base+"/status", base+"/cancel")
 	})
 	mux.HandleFunc("GET /fal-ai/fast-sdxl/requests/{id}/status", func(w http.ResponseWriter, r *http.Request) {
@@ -28,11 +28,11 @@ func queueServer(t *testing.T, statuses []string, resultSleep time.Duration) *ht
 		}
 		switch statuses[i] {
 		case "IN_QUEUE":
-			w.Write([]byte(`{"status":"IN_QUEUE","queue_position":1}`))
+			_, _ = w.Write([]byte(`{"status":"IN_QUEUE","queue_position":1}`))
 		case "IN_PROGRESS":
-			w.Write([]byte(`{"status":"IN_PROGRESS"}`))
+			_, _ = w.Write([]byte(`{"status":"IN_PROGRESS"}`))
 		default:
-			w.Write([]byte(`{"status":"COMPLETED","metrics":{}}`))
+			_, _ = w.Write([]byte(`{"status":"COMPLETED","metrics":{}}`))
 		}
 	})
 	mux.HandleFunc("GET /fal-ai/fast-sdxl/requests/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -42,6 +42,7 @@ func queueServer(t *testing.T, statuses []string, resultSleep time.Duration) *ht
 		w.Write([]byte(`{"image":"ok"}`))
 	})
 	mux.HandleFunc("PUT /fal-ai/fast-sdxl/requests/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {})
+
 	return httptest.NewServer(mux)
 }
 
@@ -53,7 +54,7 @@ func TestSubscribeClientTimeoutSetsStartTimeoutHeader(t *testing.T) {
 	mux.HandleFunc("POST /fal-ai/fast-sdxl", func(w http.ResponseWriter, r *http.Request) {
 		gotTimeout = r.Header.Get("X-Fal-Request-Timeout")
 		base := "http://" + r.Host + "/fal-ai/fast-sdxl/requests/req-1"
-		fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
+		_, _ = fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
 			base, base+"/status", base+"/cancel")
 	})
 	mux.HandleFunc("GET /fal-ai/fast-sdxl/requests/{id}/status", func(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +82,8 @@ func TestSubscribeCallbackSequence(t *testing.T) {
 	c := testClient(t, srv)
 
 	var seq []string
-	res, err := c.Subscribe(context.Background(), "fal-ai/fast-sdxl", map[string]any{"prompt": "x"},
+	res, err := c.Subscribe(
+		context.Background(), "fal-ai/fast-sdxl", map[string]any{"prompt": "x"},
 		WithInterval(time.Millisecond),
 		OnEnqueue(func(id string) { seq = append(seq, "enqueue:"+id) }),
 		OnQueueUpdate(func(s Status) {
@@ -133,7 +135,7 @@ func TestSubscribeCompletedWithError(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /fal-ai/fast-sdxl", func(w http.ResponseWriter, r *http.Request) {
 		base := "http://" + r.Host + "/fal-ai/fast-sdxl/requests/req-1"
-		fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
+		_, _ = fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
 			base, base+"/status", base+"/cancel")
 	})
 	mux.HandleFunc("GET /fal-ai/fast-sdxl/requests/{id}/status", func(w http.ResponseWriter, r *http.Request) {
@@ -183,8 +185,8 @@ func TestSubscribeClientTimeout(t *testing.T) {
 
 	_, err := c.Subscribe(context.Background(), "fal-ai/fast-sdxl", map[string]any{},
 		WithInterval(5*time.Millisecond), WithClientTimeout(30*time.Millisecond))
-	te, ok := err.(*TimeoutError)
-	if !ok {
+	var te *TimeoutError
+	if !errors.As(err, &te) {
 		t.Fatalf("expected *TimeoutError, got %T: %v", err, err)
 	}
 	if te.RequestID != "req-1" {
@@ -253,7 +255,7 @@ func TestIterEventsEarlyBreak(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /fal-ai/fast-sdxl", func(w http.ResponseWriter, r *http.Request) {
 		base := "http://" + r.Host + "/fal-ai/fast-sdxl/requests/req-1"
-		fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
+		_, _ = fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
 			base, base+"/status", base+"/cancel")
 	})
 	mux.HandleFunc("GET /fal-ai/fast-sdxl/requests/{id}/status", func(w http.ResponseWriter, r *http.Request) {
@@ -311,7 +313,7 @@ func TestGetCompletedWithError(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /fal-ai/fast-sdxl", func(w http.ResponseWriter, r *http.Request) {
 		base := "http://" + r.Host + "/fal-ai/fast-sdxl/requests/req-1"
-		fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
+		_, _ = fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
 			base, base+"/status", base+"/cancel")
 	})
 	mux.HandleFunc("GET /fal-ai/fast-sdxl/requests/{id}/status", func(w http.ResponseWriter, r *http.Request) {
@@ -343,7 +345,7 @@ func TestGetResultFetchError(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /fal-ai/fast-sdxl", func(w http.ResponseWriter, r *http.Request) {
 		base := "http://" + r.Host + "/fal-ai/fast-sdxl/requests/req-1"
-		fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
+		_, _ = fmt.Fprintf(w, `{"request_id":"req-1","response_url":%q,"status_url":%q,"cancel_url":%q}`,
 			base, base+"/status", base+"/cancel")
 	})
 	mux.HandleFunc("GET /fal-ai/fast-sdxl/requests/{id}/status", func(w http.ResponseWriter, r *http.Request) {

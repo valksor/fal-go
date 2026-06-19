@@ -30,11 +30,13 @@ func Stream(ctx context.Context, core *transport.Core, application string, argum
 		app, err := appid.Parse(application)
 		if err != nil {
 			yield(nil, err)
+
 			return
 		}
 		body, err := json.Marshal(arguments)
 		if err != nil {
 			yield(nil, &errs.Error{Message: "fal: encoding arguments: " + err.Error()})
+
 			return
 		}
 
@@ -45,13 +47,15 @@ func Stream(ctx context.Context, core *transport.Core, application string, argum
 		req, err := core.NewRequest(reqCtx, http.MethodPost, u, body, nil)
 		if err != nil {
 			yield(nil, err)
+
 			return
 		}
 		req.Header.Set("Accept", "text/event-stream")
 
-		resp, err := core.Do(req)
+		resp, err := core.Do(req) //nolint:bodyclose // body closed via transport.DrainAndClose (deferred below)
 		if err != nil {
 			yield(nil, err)
+
 			return
 		}
 		defer transport.DrainAndClose(resp) // closes the body on early break or completion
@@ -70,6 +74,7 @@ func Stream(ctx context.Context, core *transport.Core, application string, argum
 			if err := json.Unmarshal([]byte(raw), &ev); err != nil {
 				return yield(nil, &errs.Error{Message: "fal: decoding stream event: " + err.Error()})
 			}
+
 			return yield(ev, nil)
 		}
 
@@ -79,6 +84,7 @@ func Stream(ctx context.Context, core *transport.Core, application string, argum
 				if !flush() {
 					return
 				}
+
 				continue
 			}
 			if strings.HasPrefix(line, ":") { // comment
@@ -97,9 +103,11 @@ func Stream(ctx context.Context, core *transport.Core, application string, argum
 		if err := scanner.Err(); err != nil {
 			if reqCtx.Err() != nil {
 				yield(nil, reqCtx.Err())
+
 				return
 			}
 			yield(nil, &errs.Error{Message: "fal: reading stream: " + err.Error()})
+
 			return
 		}
 		flush() // trailing event not terminated by a blank line

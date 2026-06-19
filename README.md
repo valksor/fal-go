@@ -1,11 +1,16 @@
 # fal-go
 
+[![CI](https://github.com/valksor/fal-go/actions/workflows/ci.yml/badge.svg)](https://github.com/valksor/fal-go/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/valksor/fal-go.svg)](https://pkg.go.dev/github.com/valksor/fal-go)
+[![Go Report Card](https://goreportcard.com/badge/github.com/valksor/fal-go)](https://goreportcard.com/report/github.com/valksor/fal-go)
+[![License](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
+
 A Go client for [fal.ai](https://fal.ai), a 1:1 behavioral port of the official
 Python client ([`fal-client`](https://pypi.org/project/fal-client/)). Same wire
 protocol, same method surface, idiomatic Go ergonomics: one `*fal.Client`,
 `context.Context` on every call, functional options, and `iter.Seq2` iterators.
 
-Requires **Go 1.23+** (uses range-over-func iterators).
+Requires **Go 1.26+**.
 
 ```bash
 go get github.com/valksor/fal-go

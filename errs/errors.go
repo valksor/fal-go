@@ -41,6 +41,7 @@ func (e *HTTPError) Error() string {
 	if e.ErrorType != "" {
 		return fmt.Sprintf("fal: http %d (%s): %s", e.StatusCode, e.ErrorType, e.Message)
 	}
+
 	return fmt.Sprintf("fal: http %d: %s", e.StatusCode, e.Message)
 }
 
@@ -71,6 +72,7 @@ func NewHTTPError(statusCode int, data []byte, header http.Header) *HTTPError {
 			}
 		}
 	}
+
 	return &HTTPError{
 		Message:    msg,
 		StatusCode: statusCode,
@@ -90,6 +92,7 @@ func (e *TimeoutError) Error() string {
 	if e.RequestID != "" {
 		return fmt.Sprintf("fal: request %s timed out after %s", e.RequestID, e.Timeout)
 	}
+
 	return fmt.Sprintf("fal: timed out after %s", e.Timeout)
 }
 
@@ -102,6 +105,7 @@ func (e *MissingCredentialsError) Error() string {
 	if e.Message != "" {
 		return "fal: missing credentials: " + e.Message
 	}
+
 	return "fal: missing credentials: set FAL_KEY (or FAL_KEY_ID + FAL_KEY_SECRET), or run `fal auth login`"
 }
 
@@ -121,5 +125,6 @@ func redactHeaders(h http.Header) http.Header {
 			out[ck] = append([]string(nil), v...)
 		}
 	}
+
 	return out
 }

@@ -1,0 +1,81 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in fal-go
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. Before submitting, please confirm the bug
+        exists on the latest released version of fal-go.
+
+  - type: input
+    id: fal-go-version
+    attributes:
+      label: fal-go Version
+      description: "The module version you depend on (from go.mod or `go list -m github.com/valksor/fal-go`)"
+      placeholder: "v0.x.x"
+    validations:
+      required: true
+
+  - type: input
+    id: go-version
+    attributes:
+      label: Go Version
+      description: "Output of `go version`"
+      placeholder: "go1.26.x"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux (AMD64)
+        - Linux (ARM64)
+        - Windows
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug
+      placeholder: "Describe what happened..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: A minimal code snippet or steps that reproduce the issue
+      placeholder: |
+        ```go
+        client := fal.New(...)
+        _, err := client.Run(ctx, ...)
+        ```
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs
+      description: "Paste any relevant error output or stack traces."
+      render: shell
+    validations:
+      required: false

@@ -16,5 +16,6 @@ func As[T any](result any) (T, error) {
 	if err := json.Unmarshal(b, &out); err != nil {
 		return out, &Error{Message: "fal: decoding result: " + err.Error()}
 	}
+
 	return out, nil
 }

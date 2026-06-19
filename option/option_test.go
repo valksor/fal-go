@@ -1,6 +1,7 @@
 package option
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -34,9 +35,10 @@ func TestRequestHeaders(t *testing.T) {
 
 func TestRequestHeadersStartTimeoutMustExceedOneSecond(t *testing.T) {
 	o := ResolveSubmit(WithStartTimeout(time.Second))
-	if _, err := RequestHeaders(o); err == nil {
+	_, err := RequestHeaders(o)
+	if err == nil {
 		t.Error("expected error for start timeout <= 1s")
-	} else if _, ok := err.(*errs.Error); !ok {
+	} else if e := (*errs.Error)(nil); !errors.As(err, &e) {
 		t.Errorf("error type = %T, want *errs.Error", err)
 	}
 }

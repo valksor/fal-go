@@ -1,0 +1,30 @@
+# Lefthook configuration for pre-commit hooks
+# Install: go install github.com/evilmartians/lefthook@latest && lefthook install
+#
+# These hooks mirror `make ci-quality`: fmt (gofmt + goimports + gofumpt),
+# golangci-lint, govulncheck, and the import-alias check.
+
+pre-commit:
+  parallel: true
+  commands:
+    # Formatting - combine all 3 formatters like make fmt does
+    fmt:
+      glob: "*.go"
+      run: |
+        go fmt {staged_files}
+        goimports -w {staged_files}
+        gofumpt -extra -l -w {staged_files}
+      stage_fixed: true
+
+    # Linting - use incremental check for speed
+    lint:
+      glob: "*.go"
+      run: golangci-lint run --new-from-rev=HEAD~1 --fix
+
+    # Vulnerability check - must run on entire module
+    vuln:
+      run: govulncheck ./...
+
+    # Alias check - flags unnecessary import aliases (requires gawk)
+    alias:
+      run: .github/alias.sh

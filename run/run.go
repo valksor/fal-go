@@ -41,5 +41,6 @@ func Run(ctx context.Context, core *transport.Core, application string, argument
 	if err := core.DoJSON(req, &out); err != nil {
 		return nil, err
 	}
+
 	return out, nil
 }

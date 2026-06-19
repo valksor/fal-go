@@ -94,6 +94,7 @@ func New(opts ...ClientOption) *Client {
 		UserAgent:      userAgent,
 		Auth:           authMgr,
 	})
+
 	return &Client{core: core, auth: authMgr}
 }
 
@@ -101,5 +102,6 @@ func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
 	}
+
 	return fallback
 }

@@ -69,8 +69,10 @@ func (c *Core) Do(req *http.Request) (*http.Response, error) {
 				if waitErr := sleepBackoff(ctx, attempt); waitErr != nil {
 					return nil, waitErr
 				}
+
 				continue
 			}
+
 			return nil, &errs.Error{Message: "fal: request failed: " + err.Error()}
 		}
 
@@ -87,13 +89,16 @@ func (c *Core) Do(req *http.Request) (*http.Response, error) {
 			if waitErr := sleepBackoff(ctx, attempt); waitErr != nil {
 				return nil, waitErr
 			}
+
 			continue
 		}
+
 		return nil, errs.NewHTTPError(resp.StatusCode, data, resp.Header)
 	}
 	if lastErr != nil {
 		return nil, &errs.Error{Message: "fal: request failed after retries: " + lastErr.Error()}
 	}
+
 	return nil, &errs.Error{Message: "fal: request failed after retries"}
 }
 
@@ -105,13 +110,14 @@ func (c *Core) Do(req *http.Request) (*http.Response, error) {
 //     server-originated 5xx is surfaced immediately;
 //   - a 504 carrying the X-Fal-Request-Timeout-Type response header is the user's
 //     configured start_timeout expiring and is never retried.
-func shouldRetry(req *http.Request, resp *http.Response, body []byte) bool {
+func shouldRetry(req *http.Request, resp *http.Response, body []byte) bool { //nolint:unparam // req kept for signature symmetry with shouldRetryErr (mirrors the Python client)
 	if resp.StatusCode == http.StatusGatewayTimeout && resp.Header.Get("X-Fal-Request-Timeout-Type") != "" {
 		return false
 	}
 	if isIngressError(resp, body) {
 		return true
 	}
+
 	return retryCodes[resp.StatusCode]
 }
 
@@ -125,6 +131,7 @@ func isIngressError(resp *http.Response, body []byte) bool {
 		// Clearly returned from our server.
 		return false
 	}
+
 	return strings.Contains(string(body), "nginx")
 }
 
@@ -135,6 +142,7 @@ func shouldRetryErr(req *http.Request, err error) bool {
 	if isTimeoutErr(err) && req.Header.Get("X-Fal-Request-Timeout") != "" {
 		return false
 	}
+
 	return true
 }
 
@@ -143,6 +151,7 @@ func isTimeoutErr(err error) bool {
 		return true
 	}
 	var nerr net.Error
+
 	return errors.As(err, &nerr) && nerr.Timeout()
 }
 
@@ -153,7 +162,7 @@ func sleepBackoff(ctx context.Context, attempt int) error {
 	if delay > maxRetryWait || delay <= 0 {
 		delay = maxRetryWait
 	}
-	jittered := time.Duration(float64(delay) * (0.5 + rand.Float64()))
+	jittered := time.Duration(float64(delay) * (0.5 + rand.Float64())) //nolint:gosec // G404: backoff jitter does not require a cryptographic RNG
 	t := time.NewTimer(jittered)
 	defer t.Stop()
 	select {

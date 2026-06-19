@@ -70,6 +70,7 @@ func NewCore(cfg Config) *Core {
 		Auth:           cfg.Auth,
 	}
 	c.cdn = newCDNTokenManager(c)
+
 	return c
 }
 
@@ -98,6 +99,7 @@ func (c *Core) NewRequest(ctx context.Context, method, url string, body []byte, 
 	}
 	req.Header.Set("Authorization", authHdr)
 	req.Header.Set("User-Agent", c.UserAgent)
+
 	return req, nil
 }
 
@@ -108,9 +110,10 @@ func (c *Core) DoJSON(req *http.Request, out any) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if out == nil {
 		_, _ = io.Copy(io.Discard, resp.Body)
+
 		return nil
 	}
 	data, err := io.ReadAll(resp.Body)
@@ -123,5 +126,6 @@ func (c *Core) DoJSON(req *http.Request, out any) error {
 	if err := json.Unmarshal(data, out); err != nil {
 		return &errs.Error{Message: "fal: decoding response: " + err.Error()}
 	}
+
 	return nil
 }

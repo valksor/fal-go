@@ -11,6 +11,7 @@ func WithTimeout(ctx context.Context, d time.Duration) (context.Context, context
 	if d <= 0 {
 		return ctx, func() {}
 	}
+
 	return context.WithTimeout(ctx, d)
 }
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://pkg.go.dev/github.com/valksor/fal-go
+    about: API reference on pkg.go.dev
+  - name: Troubleshooting
+    url: https://github.com/valksor/fal-go/issues
+    about: Search existing issues for solutions to common problems

@@ -18,7 +18,8 @@ import (
 
 func main() {
 	ctx := context.Background()
-	result, err := fal.Subscribe(ctx, "fal-ai/fast-sdxl",
+	result, err := fal.Subscribe(
+		ctx, "fal-ai/fast-sdxl",
 		map[string]any{"prompt": "a serene mountain lake at dawn"},
 		fal.WithLogs(true),
 		fal.OnQueueUpdate(func(s fal.Status) {

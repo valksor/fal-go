@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -80,7 +81,8 @@ func TestAuthPrecedence(t *testing.T) {
 		clearAuthEnv(t)
 		t.Setenv("FAL_KEY_ID", "id")
 		_, err := mgr("", "", filepath.Join(t.TempDir(), "does-not-exist")).AuthHeader(context.Background())
-		if _, ok := err.(*errs.MissingCredentialsError); !ok {
+		var mce *errs.MissingCredentialsError
+		if !errors.As(err, &mce) {
 			t.Fatalf("expected *MissingCredentialsError, got %T", err)
 		}
 	})
@@ -88,7 +90,8 @@ func TestAuthPrecedence(t *testing.T) {
 	t.Run("missing credentials", func(t *testing.T) {
 		clearAuthEnv(t)
 		_, err := mgr("", "", filepath.Join(t.TempDir(), "does-not-exist")).AuthHeader(context.Background())
-		if _, ok := err.(*errs.MissingCredentialsError); !ok {
+		var mce *errs.MissingCredentialsError
+		if !errors.As(err, &mce) {
 			t.Fatalf("expected *MissingCredentialsError, got %T", err)
 		}
 	})
@@ -149,19 +152,18 @@ func TestBearerRefreshConcurrent(t *testing.T) {
 
 	var wg sync.WaitGroup
 	errCh := make(chan error, 8)
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 8 {
+		wg.Go(func() {
 			h, err := m.AuthHeader(context.Background())
 			if err != nil {
 				errCh <- err
+
 				return
 			}
 			if h != "Bearer newaccess" {
 				errCh <- &errs.Error{Message: "got " + h}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	close(errCh)
@@ -181,8 +183,10 @@ func jwtWithExp(t *testing.T, exp int64) string {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		return base64.RawURLEncoding.EncodeToString(b)
 	}
+
 	return enc(map[string]string{"alg": "none"}) + "." + enc(map[string]int64{"exp": exp}) + ".sig"
 }
 
@@ -257,7 +261,8 @@ func TestForceAuthByUserSkipsEnvKey(t *testing.T) {
 	t.Setenv("FAL_FORCE_AUTH_BY_USER", "1")
 
 	_, err := mgr("", "", filepath.Join(t.TempDir(), "does-not-exist")).AuthHeader(context.Background())
-	if _, ok := err.(*errs.MissingCredentialsError); !ok {
+	var mce *errs.MissingCredentialsError
+	if !errors.As(err, &mce) {
 		t.Fatalf("expected FAL_KEY to be skipped and creds to be missing, got %T %v", err, err)
 	}
 }

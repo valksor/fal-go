@@ -29,6 +29,7 @@ func TestEncodeImageFormats(t *testing.T) {
 				if err == nil {
 					t.Fatalf("expected error for format %q, got URI %q", tt.format, uri)
 				}
+
 				return
 			}
 			if err != nil {
@@ -46,5 +47,6 @@ func truncate(s string) string {
 	if len(s) > 40 {
 		return s[:40] + "..."
 	}
+
 	return s
 }

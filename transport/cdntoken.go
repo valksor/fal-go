@@ -51,6 +51,7 @@ func (m *cdnTokenManager) cached() (Token, bool) {
 	if m.tok.token != "" && time.Now().Before(m.tok.expiresAt.Add(-cdnTokenLeeway)) {
 		return m.tok, true
 	}
+
 	return Token{}, false
 }
 
@@ -68,12 +69,14 @@ func (m *cdnTokenManager) get(ctx context.Context) (Token, error) {
 		// retry/backoff cannot block all uploads indefinitely.
 		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
 		defer cancel()
+
 		return m.fetch(fctx)
 	})
 	if err != nil {
 		return Token{}, err
 	}
-	return v.(Token), nil
+
+	return v.(Token), nil //nolint:forcetypeassert // singleflight value is always a Token set by fetch
 }
 
 func (m *cdnTokenManager) fetch(ctx context.Context) (Token, error) {
@@ -110,5 +113,6 @@ func (m *cdnTokenManager) fetch(ctx context.Context) (Token, error) {
 	m.mu.Lock()
 	m.tok = tok
 	m.mu.Unlock()
+
 	return tok, nil
 }

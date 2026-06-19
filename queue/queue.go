@@ -67,6 +67,7 @@ func Submit(ctx context.Context, core *transport.Core, application string, argum
 	if err := core.DoJSON(req, &r); err != nil {
 		return nil, err
 	}
+
 	return &Handle{
 		RequestID:   r.RequestID,
 		ResponseURL: r.ResponseURL,
@@ -87,6 +88,7 @@ func GetHandle(core *transport.Core, application, requestID string) (*Handle, er
 	// only; any trailing app path is dropped.
 	app.Path = ""
 	base := queueURL(core, app, "") + "/requests/" + url.PathEscape(requestID)
+
 	return &Handle{
 		RequestID:   requestID,
 		ResponseURL: base,
@@ -107,11 +109,12 @@ func (h *Handle) Status(ctx context.Context, withLogs bool) (status.Status, erro
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, &errs.Error{Message: "fal: reading response: " + err.Error()}
 	}
+
 	return status.Parse(data)
 }
 
@@ -123,11 +126,13 @@ func (h *Handle) IterEvents(ctx context.Context, withLogs bool, interval time.Du
 	if interval <= 0 {
 		interval = option.DefaultPollInterval
 	}
+
 	return func(yield func(status.Status, error) bool) {
 		for {
 			st, err := h.Status(ctx, withLogs)
 			if err != nil {
 				yield(nil, err)
+
 				return
 			}
 			if !yield(st, nil) {
@@ -138,6 +143,7 @@ func (h *Handle) IterEvents(ctx context.Context, withLogs bool, interval time.Du
 			}
 			if err := transport.SleepCtx(ctx, interval); err != nil {
 				yield(nil, err)
+
 				return
 			}
 		}
@@ -155,9 +161,11 @@ func (h *Handle) Get(ctx context.Context) (any, error) {
 			if c.Error != "" {
 				return nil, &errs.Error{Message: "fal: request failed: " + c.Error}
 			}
+
 			return h.fetchResult(ctx)
 		}
 	}
+
 	return nil, &errs.Error{Message: "fal: iteration ended before completion"}
 }
 
@@ -167,6 +175,7 @@ func (h *Handle) Cancel(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+
 	return h.core.DoJSON(req, nil)
 }
 
@@ -180,6 +189,7 @@ func (h *Handle) fetchResult(ctx context.Context) (any, error) {
 	if err := h.core.DoJSON(req, &out); err != nil {
 		return nil, err
 	}
+
 	return out, nil
 }
 
@@ -189,6 +199,7 @@ func Status(ctx context.Context, core *transport.Core, application, requestID st
 	if err != nil {
 		return nil, err
 	}
+
 	return h.Status(ctx, withLogs)
 }
 
@@ -199,6 +210,7 @@ func Result(ctx context.Context, core *transport.Core, application, requestID st
 	if err != nil {
 		return nil, err
 	}
+
 	return h.Get(ctx)
 }
 
@@ -208,6 +220,7 @@ func Cancel(ctx context.Context, core *transport.Core, application, requestID st
 	if err != nil {
 		return err
 	}
+
 	return h.Cancel(ctx)
 }
 
@@ -234,6 +247,7 @@ func Subscribe(ctx context.Context, core *transport.Core, application string, ar
 		if o.ClientTimeout > 0 && transport.IsCanceled(err) {
 			return nil, &errs.TimeoutError{Timeout: o.ClientTimeout}
 		}
+
 		return nil, err
 	}
 	if o.OnEnqueue != nil {
@@ -247,8 +261,10 @@ func Subscribe(ctx context.Context, core *transport.Core, application string, ar
 		if err != nil {
 			if timedOut(err) {
 				cancelQuietly(ctx, handle)
+
 				return nil, &errs.TimeoutError{Timeout: o.ClientTimeout, RequestID: handle.RequestID}
 			}
+
 			return nil, err
 		}
 		if o.OnQueueUpdate != nil {
@@ -258,13 +274,16 @@ func Subscribe(ctx context.Context, core *transport.Core, application string, ar
 			if comp.Error != "" {
 				return nil, &errs.Error{Message: "fal: request failed: " + comp.Error}
 			}
+
 			break
 		}
 		if err := transport.SleepCtx(pollCtx, o.Interval); err != nil {
 			if timedOut(err) {
 				cancelQuietly(ctx, handle)
+
 				return nil, &errs.TimeoutError{Timeout: o.ClientTimeout, RequestID: handle.RequestID}
 			}
+
 			return nil, err
 		}
 	}
@@ -274,6 +293,7 @@ func Subscribe(ctx context.Context, core *transport.Core, application string, ar
 	// fail an already-finished job. No cancel is issued for a completed request.
 	resultCtx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), core.DefaultTimeout)
 	defer rcancel()
+
 	return handle.fetchResult(resultCtx)
 }
 
@@ -288,5 +308,6 @@ func boolParam(b bool) string {
 	if b {
 		return "true"
 	}
+
 	return "false"
 }

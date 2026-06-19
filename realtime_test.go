@@ -2,6 +2,7 @@ package fal
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,14 +14,15 @@ import (
 
 func wsServer(t *testing.T, errorFrame bool) *httptest.Server {
 	t.Helper()
+
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			return
 		}
 		conn.SetReadLimit(-1) // accept large frames, mirroring the client
-		defer conn.Close(websocket.StatusInternalError, "")
-		ctx := context.Background()
+		defer func() { _ = conn.Close(websocket.StatusInternalError, "") }()
+		ctx := r.Context()
 		for {
 			typ, data, err := conn.Read(ctx)
 			if err != nil {
@@ -29,6 +31,7 @@ func wsServer(t *testing.T, errorFrame bool) *httptest.Server {
 			if errorFrame {
 				_ = conn.Write(ctx, websocket.MessageText,
 					[]byte(`{"type":"x-fal-error","error":"boom","reason":"bad"}`))
+
 				return
 			}
 			_ = conn.Write(ctx, typ, data) // echo
@@ -48,7 +51,7 @@ func TestRealtimeEcho(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	if err := conn.Send(ctx, map[string]any{"hello": "world"}); err != nil {
 		t.Fatal(err)
@@ -77,7 +80,7 @@ func TestRealtimeLargeMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	big := strings.Repeat("x", 200*1024) // 200 KiB
 	if err := conn.Send(ctx, map[string]any{"data": big}); err != nil {
@@ -112,14 +115,14 @@ func TestRealtimeErrorFrame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	if err := conn.Send(ctx, map[string]any{"x": 1}); err != nil {
 		t.Fatal(err)
 	}
 	_, err = conn.Recv(ctx)
-	re, ok := err.(*RealtimeError)
-	if !ok {
+	var re *RealtimeError
+	if !errors.As(err, &re) {
 		t.Fatalf("expected *RealtimeError, got %T: %v", err, err)
 	}
 	if re.Message != "boom" || re.Reason != "bad" {

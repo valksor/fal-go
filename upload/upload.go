@@ -49,6 +49,7 @@ func UploadFile(ctx context.Context, core *transport.Core, path string, o *optio
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
+
 	return upload(ctx, core, data, contentType, filepath.Base(path), o)
 }
 
@@ -74,6 +75,7 @@ func UploadImage(ctx context.Context, core *transport.Core, img image.Image, for
 	default:
 		return "", &errs.Error{Message: "fal: unsupported image format: " + string(format)}
 	}
+
 	return upload(ctx, core, buf.Bytes(), contentType, "", o)
 }
 
@@ -108,6 +110,7 @@ func normalizeRepositories(o *option.CallOptions) ([]string, error) {
 			out = append(out, repo)
 		}
 	}
+
 	return out, nil
 }
 
@@ -131,6 +134,7 @@ func upload(ctx context.Context, core *transport.Core, data []byte, contentType,
 		if fn == "" {
 			fn = "upload.bin"
 		}
+
 		return multipartUpload(ctx, core, data, contentType, fn, o)
 	}
 
@@ -156,6 +160,7 @@ func upload(ctx context.Context, core *transport.Core, data []byte, contentType,
 	if lastErr == nil {
 		lastErr = &errs.Error{Message: "fal: no upload repository configured"}
 	}
+
 	return "", lastErr
 }
 
@@ -185,6 +190,7 @@ func cdnUpload(ctx context.Context, core *transport.Core, data []byte, contentTy
 	if err := core.DoJSON(req, &r); err != nil {
 		return "", err
 	}
+
 	return r.AccessURL, nil
 }
 
@@ -194,10 +200,13 @@ func gcsUpload(ctx context.Context, core *transport.Core, data []byte, contentTy
 	if name == "" {
 		name = "upload.bin"
 	}
-	initBody, _ := json.Marshal(map[string]string{
+	initBody, err := json.Marshal(map[string]string{
 		"file_name":    name,
 		"content_type": contentType,
 	})
+	if err != nil {
+		return "", err
+	}
 	initReq, err := core.NewRequest(ctx, http.MethodPost, core.RestBase+"/storage/upload/initiate?storage_type=gcs", initBody, nil)
 	if err != nil {
 		return "", err
@@ -220,11 +229,12 @@ func gcsUpload(ctx context.Context, core *transport.Core, data []byte, contentTy
 		return "", err
 	}
 	putReq.Header.Set("Content-Type", contentType)
-	resp, err := core.Do(putReq)
+	resp, err := core.Do(putReq) //nolint:bodyclose // body closed via transport.DrainAndClose below
 	if err != nil {
 		return "", err
 	}
 	transport.DrainAndClose(resp)
+
 	return init.FileURL, nil
 }
 
@@ -241,5 +251,6 @@ func applyLifecycleHeaders(req *http.Request, o *option.CallOptions) error {
 		req.Header.Set("X-Fal-Object-Lifecycle", lc)
 		req.Header.Set("X-Fal-Object-Lifecycle-Preference", lc)
 	}
+
 	return nil
 }

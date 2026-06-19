@@ -43,6 +43,7 @@ func EncodeFile(path string) (string, error) {
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
+
 	return Encode(data, contentType), nil
 }
 
@@ -69,5 +70,6 @@ func EncodeImage(img image.Image, format ImageFormat) (string, error) {
 	default:
 		return "", &errs.Error{Message: "fal: unsupported image format: " + string(format)}
 	}
+
 	return Encode(buf.Bytes(), contentType), nil
 }

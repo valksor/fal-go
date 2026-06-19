@@ -41,6 +41,7 @@ func Parse(endpoint string) (AppID, error) {
 		if len(parts) < 3 || strings.TrimSpace(parts[1]) == "" || strings.TrimSpace(parts[2]) == "" {
 			return AppID{}, &errs.Error{Message: "fal: invalid namespaced application id: " + endpoint}
 		}
+
 		return AppID{
 			Namespace: parts[0],
 			Owner:     parts[1],
@@ -52,6 +53,7 @@ func Parse(endpoint string) (AppID, error) {
 	if len(parts) < 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
 		return AppID{}, &errs.Error{Message: "fal: invalid application id: " + endpoint}
 	}
+
 	return AppID{
 		Owner: parts[0],
 		Alias: parts[1],
@@ -71,6 +73,7 @@ func ensureAppIDFormat(id string) string {
 	if m := legacyAppID.FindStringSubmatch(id); m != nil {
 		return m[1] + "/" + m[2]
 	}
+
 	return id
 }
 
@@ -89,6 +92,7 @@ func (a AppID) PathSegments() []string {
 	for i := range segs {
 		segs[i] = url.PathEscape(segs[i])
 	}
+
 	return segs
 }
 
@@ -104,5 +108,6 @@ func JoinPath(segs []string, extra string) string {
 	for i := range extraSegs {
 		extraSegs[i] = url.PathEscape(extraSegs[i])
 	}
+
 	return out + "/" + strings.Join(extraSegs, "/")
 }

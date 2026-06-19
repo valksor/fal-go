@@ -10,6 +10,7 @@ import (
 
 func sseServer(t *testing.T) *httptest.Server {
 	t.Helper()
+
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fl, ok := w.(http.Flusher)
@@ -39,7 +40,11 @@ func TestStreamPartialAndMultiline(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got = append(got, ev["n"].(float64))
+		n, ok := ev["n"].(float64)
+		if !ok {
+			t.Fatalf("event %v: field \"n\" is not a float64", ev)
+		}
+		got = append(got, n)
 	}
 	if len(got) != 2 || got[0] != 1 || got[1] != 2 {
 		t.Errorf("events = %v, want [1 2]", got)
@@ -58,6 +63,7 @@ func TestStreamEarlyBreak(t *testing.T) {
 		}
 		count++
 		_ = ev
+
 		break // must not hang or panic; body is drained/closed by the iterator
 	}
 	if count != 1 {

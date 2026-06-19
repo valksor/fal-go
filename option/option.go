@@ -9,6 +9,7 @@
 package option
 
 import (
+	"maps"
 	"strconv"
 	"time"
 
@@ -74,17 +75,17 @@ func newCallOptions() *CallOptions {
 // to this package.
 type (
 	// RunOption configures Run.
-	RunOption interface{ applyRun(*CallOptions) }
+	RunOption interface{ applyRun(o *CallOptions) }
 	// SubmitOption configures Submit.
-	SubmitOption interface{ applySubmit(*CallOptions) }
+	SubmitOption interface{ applySubmit(o *CallOptions) }
 	// SubscribeOption configures Subscribe.
-	SubscribeOption interface{ applySubscribe(*CallOptions) }
+	SubscribeOption interface{ applySubscribe(o *CallOptions) }
 	// StreamOption configures Stream.
-	StreamOption interface{ applyStream(*CallOptions) }
+	StreamOption interface{ applyStream(o *CallOptions) }
 	// UploadOption configures Upload, UploadFile and UploadImage.
-	UploadOption interface{ applyUpload(*CallOptions) }
+	UploadOption interface{ applyUpload(o *CallOptions) }
 	// RealtimeOption configures Realtime and WSConnect.
-	RealtimeOption interface{ applyRealtime(*CallOptions) }
+	RealtimeOption interface{ applyRealtime(o *CallOptions) }
 )
 
 // ResolveRun applies opts onto a fresh CallOptions for Run.
@@ -93,6 +94,7 @@ func ResolveRun(opts ...RunOption) *CallOptions {
 	for _, opt := range opts {
 		opt.applyRun(o)
 	}
+
 	return o
 }
 
@@ -102,6 +104,7 @@ func ResolveSubmit(opts ...SubmitOption) *CallOptions {
 	for _, opt := range opts {
 		opt.applySubmit(o)
 	}
+
 	return o
 }
 
@@ -111,6 +114,7 @@ func ResolveSubscribe(opts ...SubscribeOption) *CallOptions {
 	for _, opt := range opts {
 		opt.applySubscribe(o)
 	}
+
 	return o
 }
 
@@ -120,6 +124,7 @@ func ResolveStream(opts ...StreamOption) *CallOptions {
 	for _, opt := range opts {
 		opt.applyStream(o)
 	}
+
 	return o
 }
 
@@ -129,6 +134,7 @@ func ResolveUpload(opts ...UploadOption) *CallOptions {
 	for _, opt := range opts {
 		opt.applyUpload(o)
 	}
+
 	return o
 }
 
@@ -138,6 +144,7 @@ func ResolveRealtime(opts ...RealtimeOption) *CallOptions {
 	for _, opt := range opts {
 		opt.applyRealtime(o)
 	}
+
 	return o
 }
 
@@ -145,9 +152,7 @@ func ResolveRealtime(opts ...RealtimeOption) *CallOptions {
 // and subscribe, validating the start-timeout and priority values.
 func RequestHeaders(o *CallOptions) (map[string]string, error) {
 	h := map[string]string{}
-	for k, v := range o.Headers {
-		h[k] = v
-	}
+	maps.Copy(h, o.Headers)
 	if o.Hint != "" {
 		h["X-Fal-Runner-Hint"] = o.Hint
 	}
@@ -165,6 +170,7 @@ func RequestHeaders(o *CallOptions) (map[string]string, error) {
 		}
 		h["X-Fal-Queue-Priority"] = o.Priority
 	}
+
 	return h, nil
 }
 

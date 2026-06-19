@@ -35,6 +35,7 @@ func (e *Error) Error() string {
 	if e.Reason != "" {
 		return "fal: realtime error: " + e.Message + ": " + e.Reason
 	}
+
 	return "fal: realtime error: " + e.Message
 }
 
@@ -55,6 +56,7 @@ func defaultDecodeMessage(b []byte) (any, error) {
 	if err := msgpack.Unmarshal(b, &v); err != nil {
 		return nil, err
 	}
+
 	return v, nil
 }
 
@@ -69,6 +71,7 @@ func (rc *Connection) Send(ctx context.Context, message any) error {
 	if err := rc.conn.Write(ctx, websocket.MessageBinary, b); err != nil {
 		return &errs.Error{Message: "fal: writing realtime message: " + err.Error()}
 	}
+
 	return nil
 }
 
@@ -99,6 +102,7 @@ func (rc *Connection) Recv(ctx context.Context) (any, error) {
 		if err != nil {
 			return nil, &errs.Error{Message: "fal: decoding realtime message: " + err.Error()}
 		}
+
 		return v, nil
 	}
 }
@@ -115,10 +119,11 @@ func parseRealtimeError(data []byte) (*Error, bool) {
 		Reason string `json:"reason"`
 	}
 	if json.Unmarshal(data, &env) != nil || env.Type != "x-fal-error" {
-		return nil, false
+		return nil, false //nolint:nilerr // (*Error, false) signals 'not an error frame', not a failure to propagate
 	}
 	var payload map[string]any
 	_ = json.Unmarshal(data, &payload)
+
 	return &Error{Message: env.Error, Reason: env.Reason, Payload: payload}, true
 }
 
@@ -128,6 +133,7 @@ func isMetaFrame(data []byte) bool {
 	var env struct {
 		Type string `json:"type"`
 	}
+
 	return json.Unmarshal(data, &env) == nil && env.Type == "x-fal-message"
 }
 
@@ -139,6 +145,7 @@ func realtimeBase(runBase string) string {
 	if rest, ok := strings.CutPrefix(runBase, "http://"); ok {
 		return "ws://" + rest
 	}
+
 	return runBase
 }
 
@@ -163,6 +170,7 @@ func Realtime(ctx context.Context, core *transport.Core, application string, o *
 	if dec == nil {
 		dec = defaultDecodeMessage
 	}
+
 	return &Connection{conn: conn, encode: enc, decode: dec}, nil
 }
 
@@ -212,13 +220,14 @@ func dialWS(ctx context.Context, core *transport.Core, application string, o *op
 		wsURL += "?" + q.Encode()
 	}
 
-	conn, _, err := websocket.Dial(ctx, wsURL, dialOpts)
+	conn, _, err := websocket.Dial(ctx, wsURL, dialOpts) //nolint:bodyclose // websocket.Dial handshake response has no separately-closable body
 	if err != nil {
 		return nil, &errs.Error{Message: "fal: dialing realtime: " + err.Error()}
 	}
 	// Match the Python client's max_size=None: no limit on inbound message size
 	// (realtime payloads such as images routinely exceed the 32 KiB default).
 	conn.SetReadLimit(-1)
+
 	return conn, nil
 }
 
@@ -227,10 +236,13 @@ func realtimeToken(ctx context.Context, core *transport.Core, app appid.AppID, e
 	if expiration <= 0 {
 		expiration = option.DefaultRealtimeTokenExpiration
 	}
-	body, _ := json.Marshal(map[string]any{
+	body, err := json.Marshal(map[string]any{
 		"allowed_apps":     []string{app.Alias},
 		"token_expiration": expiration,
 	})
+	if err != nil {
+		return "", err
+	}
 	req, err := core.NewRequest(ctx, http.MethodPost, core.RestBase+"/tokens/", body, nil)
 	if err != nil {
 		return "", err
@@ -239,7 +251,7 @@ func realtimeToken(ctx context.Context, core *transport.Core, app appid.AppID, e
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", &errs.Error{Message: "fal: reading response: " + err.Error()}
@@ -262,5 +274,6 @@ func realtimeToken(ctx context.Context, core *transport.Core, app appid.AppID, e
 			return obj.Detail, nil
 		}
 	}
+
 	return "", &errs.Error{Message: "fal: realtime token response had no token"}
 }
