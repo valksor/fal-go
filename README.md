@@ -1,6 +1,7 @@
 # fal-go
 
 [![CI](https://github.com/valksor/fal-go/actions/workflows/ci.yml/badge.svg)](https://github.com/valksor/fal-go/actions/workflows/ci.yml)
+[![Coverage Status](https://coveralls.io/repos/github/valksor/fal-go/badge.svg?branch=master)](https://coveralls.io/github/valksor/fal-go?branch=master)
 [![Go Reference](https://pkg.go.dev/badge/github.com/valksor/fal-go.svg)](https://pkg.go.dev/github.com/valksor/fal-go)
 [![Go Report Card](https://goreportcard.com/badge/github.com/valksor/fal-go)](https://goreportcard.com/report/github.com/valksor/fal-go)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)

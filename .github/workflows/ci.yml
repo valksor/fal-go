@@ -8,6 +8,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -51,8 +54,15 @@ jobs:
       - name: Test
         run: make ci-test
 
-      - name: Test (Race Detector)
-        run: go test -race ./...
+      - name: Test (Race Detector + Coverage)
+        run: go test -race -coverprofile=covprofile ./...
+
+      - name: Upload coverage to Coveralls
+        uses: coverallsapp/github-action@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          file: covprofile
+          format: golang
 
       - name: Build
         run: go build ./...

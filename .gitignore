@@ -4,3 +4,8 @@
 .claude/logs/
 
 .claude/worktrees/
+
+# coverage artifacts (covprofile = CI; coverage.* = `make test-cover`)
+covprofile
+coverage.out
+coverage.html
