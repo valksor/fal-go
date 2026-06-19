@@ -1,0 +1,66 @@
+package fal
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func sseServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fl, ok := w.(http.Flusher)
+		if !ok {
+			t.Fatal("ResponseWriter is not a Flusher")
+		}
+		// Event 1, delivered as a partial frame across two writes.
+		w.Write([]byte("data: {\"n\":1"))
+		fl.Flush()
+		time.Sleep(5 * time.Millisecond)
+		w.Write([]byte("}\n\n"))
+		fl.Flush()
+		// Event 2, delivered as a multi-line data field.
+		w.Write([]byte("data: {\"n\":\n"))
+		w.Write([]byte("data: 2}\n\n"))
+		fl.Flush()
+	}))
+}
+
+func TestStreamPartialAndMultiline(t *testing.T) {
+	srv := sseServer(t)
+	defer srv.Close()
+	c := testClient(t, srv)
+
+	var got []float64
+	for ev, err := range c.Stream(context.Background(), "fal-ai/fast-sdxl", map[string]any{}) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, ev["n"].(float64))
+	}
+	if len(got) != 2 || got[0] != 1 || got[1] != 2 {
+		t.Errorf("events = %v, want [1 2]", got)
+	}
+}
+
+func TestStreamEarlyBreak(t *testing.T) {
+	srv := sseServer(t)
+	defer srv.Close()
+	c := testClient(t, srv)
+
+	count := 0
+	for ev, err := range c.Stream(context.Background(), "fal-ai/fast-sdxl", map[string]any{}) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		count++
+		_ = ev
+		break // must not hang or panic; body is drained/closed by the iterator
+	}
+	if count != 1 {
+		t.Errorf("expected to consume exactly 1 event before break, got %d", count)
+	}
+}
