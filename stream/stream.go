@@ -44,7 +44,7 @@ func Stream(ctx context.Context, core *transport.Core, application string, argum
 		defer cancel()
 
 		u := core.RunBase + "/" + appid.JoinPath(app.PathSegments(), path)
-		req, err := core.NewRequest(reqCtx, http.MethodPost, u, body, nil)
+		req, err := core.NewRequest(reqCtx, http.MethodPost, u, body, o.Headers)
 		if err != nil {
 			yield(nil, err)
 

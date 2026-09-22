@@ -47,11 +47,16 @@ var ingressErrorCodes = map[int]bool{
 	http.StatusGatewayTimeout:     true, // 504
 }
 
-// Do executes req with exponential backoff + jitter. On a 2xx it returns the
-// response with the body still open (the caller must close it). On a terminal
+// Do executes req on the default HTTP client. See DoWith.
+func (c *Core) Do(req *http.Request) (*http.Response, error) {
+	return c.DoWith(c.HTTPClient, req)
+}
+
+// DoWith executes req on hc with exponential backoff + jitter. On a 2xx it returns
+// the response with the body still open (the caller must close it). On a terminal
 // non-2xx it returns a *errs.HTTPError. The request body, if any, is rewound
 // between attempts via GetBody.
-func (c *Core) Do(req *http.Request) (*http.Response, error) {
+func (c *Core) DoWith(hc *http.Client, req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
 	var lastErr error
 
@@ -64,7 +69,7 @@ func (c *Core) Do(req *http.Request) (*http.Response, error) {
 			req.Body = body
 		}
 
-		resp, err := c.HTTPClient.Do(req)
+		resp, err := hc.Do(req)
 		if err != nil {
 			// Never retry a context cancellation/deadline.
 			if ctx.Err() != nil {

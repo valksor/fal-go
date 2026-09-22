@@ -24,7 +24,11 @@ type AuthProvider interface {
 
 // Config carries the values Core needs at construction.
 type Config struct {
-	HTTPClient     *http.Client
+	HTTPClient *http.Client
+	// RunClient executes Run without a client-level timeout so long generations
+	// are unbounded (mirrors the Python run(timeout=None) default). When nil it
+	// falls back to HTTPClient.
+	RunClient      *http.Client
 	DefaultTimeout time.Duration
 
 	// Base URLs (scheme+host, no trailing slash).
@@ -44,6 +48,7 @@ type Config struct {
 // request is issued).
 type Core struct {
 	HTTPClient     *http.Client
+	RunClient      *http.Client
 	DefaultTimeout time.Duration
 
 	RunBase   string
@@ -59,8 +64,13 @@ type Core struct {
 
 // NewCore builds a Core and wires its CDN token manager.
 func NewCore(cfg Config) *Core {
+	runClient := cfg.RunClient
+	if runClient == nil {
+		runClient = cfg.HTTPClient
+	}
 	c := &Core{
 		HTTPClient:     cfg.HTTPClient,
+		RunClient:      runClient,
 		DefaultTimeout: cfg.DefaultTimeout,
 		RunBase:        cfg.RunBase,
 		QueueBase:      cfg.QueueBase,
@@ -103,10 +113,15 @@ func (c *Core) NewRequest(ctx context.Context, method, url string, body []byte, 
 	return req, nil
 }
 
-// DoJSON executes req with retries and unmarshals a 2xx JSON body into out
-// (which may be nil to discard the body).
+// DoJSON executes req on the default HTTP client. See DoJSONWith.
 func (c *Core) DoJSON(req *http.Request, out any) error {
-	resp, err := c.Do(req)
+	return c.DoJSONWith(c.HTTPClient, req, out)
+}
+
+// DoJSONWith executes req on hc with retries and unmarshals a 2xx JSON body into
+// out (which may be nil to discard the body).
+func (c *Core) DoJSONWith(hc *http.Client, req *http.Request, out any) error {
+	resp, err := c.DoWith(hc, req)
 	if err != nil {
 		return err
 	}

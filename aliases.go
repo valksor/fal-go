@@ -125,8 +125,10 @@ var (
 	WithPath = option.WithPath
 	// WithHint sets the X-Fal-Runner-Hint header (Run/Submit/Subscribe).
 	WithHint = option.WithHint
-	// WithHeaders sets extra request headers (Run/Submit/Subscribe).
+	// WithHeaders sets extra request headers (Run/Submit/Subscribe/Stream).
 	WithHeaders = option.WithHeaders
+	// WithMethod sets the HTTP method for Run (default POST; GET sends no body).
+	WithMethod = option.WithMethod
 	// WithStartTimeout sets the server-side queue wait limit (Run/Submit/Subscribe).
 	WithStartTimeout = option.WithStartTimeout
 	// WithTimeout sets the client-side HTTP timeout for a single call (Run/Stream).

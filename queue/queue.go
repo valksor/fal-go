@@ -151,9 +151,14 @@ func (h *Handle) IterEvents(ctx context.Context, withLogs bool, interval time.Du
 }
 
 // Get polls until completion and returns the result. It mirrors
-// SyncRequestHandle.get.
-func (h *Handle) Get(ctx context.Context) (any, error) {
-	for st, err := range h.IterEvents(ctx, false, option.DefaultPollInterval) {
+// SyncRequestHandle.get. An optional poll interval overrides DefaultPollInterval,
+// mirroring the Python get(interval=...) argument; only the first value is used.
+func (h *Handle) Get(ctx context.Context, interval ...time.Duration) (any, error) {
+	poll := option.DefaultPollInterval
+	if len(interval) > 0 && interval[0] > 0 {
+		poll = interval[0]
+	}
+	for st, err := range h.IterEvents(ctx, false, poll) {
 		if err != nil {
 			return nil, err
 		}

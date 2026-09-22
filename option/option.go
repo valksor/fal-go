@@ -36,6 +36,7 @@ const (
 // configure them only through the WithX/OnX options and the Resolve* functions.
 type CallOptions struct {
 	Path          string
+	Method        string
 	Hint          string
 	Logs          bool
 	Interval      time.Duration
@@ -198,19 +199,32 @@ func (o hintOption) applySubscribe(c *CallOptions) { c.Hint = o.v }
 // WithHint sets the X-Fal-Runner-Hint header.
 func WithHint(hint string) hintOption { return hintOption{hint} }
 
-// --- WithHeaders: Run, Submit, Subscribe ---
+// --- WithHeaders: Run, Submit, Subscribe, Stream ---
 
 type headersOption struct{ v map[string]string }
 
 func (o headersOption) applyRun(c *CallOptions)       { c.Headers = o.v }
 func (o headersOption) applySubmit(c *CallOptions)    { c.Headers = o.v }
 func (o headersOption) applySubscribe(c *CallOptions) { c.Headers = o.v }
+func (o headersOption) applyStream(c *CallOptions)    { c.Headers = o.v }
 
-// WithHeaders sets extra request headers. It takes ownership of the map and does
-// not copy it, so do not mutate the map after passing it in. These headers are
-// applied before the SDK-managed Authorization and User-Agent headers, which they
-// cannot override.
+// WithHeaders sets extra request headers. It applies to Run, Submit, Subscribe and
+// Stream. It takes ownership of the map and does not copy it, so do not mutate the
+// map after passing it in. These headers are applied before the SDK-managed
+// Authorization and User-Agent headers, which they cannot override.
 func WithHeaders(headers map[string]string) headersOption { return headersOption{headers} }
+
+// --- WithMethod: Run ---
+
+type methodOption struct{ v string }
+
+func (o methodOption) applyRun(c *CallOptions) { c.Method = o.v }
+
+// WithMethod sets the HTTP method for Run (default POST). The meaningful values
+// are http.MethodPost and http.MethodGet; a GET request sends no JSON body. It
+// mirrors the Python run(method=...) argument. The value is used verbatim, so an
+// unsupported method is passed through and surfaces as the server's error.
+func WithMethod(method string) methodOption { return methodOption{method} }
 
 // --- WithStartTimeout: Run, Submit, Subscribe ---
 

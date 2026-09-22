@@ -124,7 +124,27 @@ msg, err := conn.Recv(ctx)
 `Subscribe` and `Run` are the primary paths. For finer control, `Submit` returns a
 `*RequestHandle` you can poll yourself (`handle.Status`, `handle.IterEvents`,
 `handle.Get`, `handle.Cancel`). `GetHandle(application, requestID)` reconstructs a
-handle for a request you already have an id for.
+handle for a request you already have an id for. `handle.Get(ctx)` polls at the
+default interval; pass an optional override, e.g. `handle.Get(ctx, 500*time.Millisecond)`.
+
+## Reliability & timeouts
+
+`Run` has no client-side read timeout by default, so long-running generations are
+not cut off (matching the Python `run(timeout=None)` default). This holds even when
+`fal.WithDefaultTimeout` is set — that bounds the other methods, not `Run`. Bound a
+single `Run` (or `Stream`) call with `fal.WithTimeout(d)`; when it fires the call
+returns a plain `context.DeadlineExceeded` (check `errors.Is(err, context.DeadlineExceeded)`),
+unlike `Subscribe`'s `fal.WithClientTimeout`, which returns a typed `*fal.TimeoutError`.
+`Run` also accepts `fal.WithMethod("GET")` for GET-style inference (no JSON body).
+
+If a connection to `fal.run` / `queue.fal.run` cannot be established — DNS failure,
+connection refused, or connect timeout — the request is retried once against the
+backup domains `falrun.com` / `queue.falrun.com`. The full request (including the
+`Authorization` header and any `fal.WithHeaders` values) is replayed to the backup
+domain, which is also fal-owned. The connect to these domains is capped at 5
+seconds; a failover logs a warning via `slog.Default()` (override with
+`fal.WithLogger`). Failover applies to the default HTTP client; a client passed via
+`fal.WithHTTPClient` uses its own transport.
 
 ## Errors
 
@@ -136,7 +156,8 @@ handle for a request you already have an id for.
 | `*fal.MissingCredentialsError` | no credentials could be resolved |
 | `*fal.RealtimeError` | server error frame on a realtime connection |
 
-Inspect with `errors.As`.
+Inspect with `errors.As`. `Run`/`Stream` timeouts from `fal.WithTimeout` surface as
+`context.DeadlineExceeded` (use `errors.Is`), not `*fal.TimeoutError`.
 
 ## Package layout
 
@@ -173,6 +194,7 @@ resolution type — configure calls with the `fal.WithX` options, not by buildin
 | Python | Go |
 |---|---|
 | `fal_client.run(app, args)` | `fal.Run(ctx, app, args)` |
+| `fal_client.run(app, args, method="GET")` | `fal.Run(ctx, app, args, fal.WithMethod("GET"))` |
 | `fal_client.submit(app, args)` | `fal.Submit(ctx, app, args)` |
 | `fal_client.subscribe(app, args, on_queue_update=fn)` | `fal.Subscribe(ctx, app, args, fal.OnQueueUpdate(fn))` |
 | `fal_client.status(app, id, with_logs=True)` | `fal.StatusOf(ctx, app, id, true)` |
@@ -186,3 +208,18 @@ resolution type — configure calls with the `fal.WithX` options, not by buildin
 
 The module-level `status()` is renamed `StatusOf` in Go because `Status` is also
 the result type name.
+
+## Releases
+
+This SDK tracks the upstream [`fal-client`](https://pypi.org/project/fal-client/)
+release line 1:1 — this module's `vX.Y.Z` mirrors fal-client `X.Y.Z`. `Version`
+(in `client.go`), the latest [CHANGELOG.md](CHANGELOG.md) entry, and the Git tag
+must all match exactly — for example, release `1.0.3` with tag `v1.0.3`. A Go test
+(`version_test.go`) enforces the `Version`↔changelog match in CI.
+
+The current line is `v1.0.3` (mirroring fal-client 1.0.3). The older `v1.0.0` tag
+predates this policy and was cut from a `0.1.0` source tree; it is immutable in the
+Go proxy but superseded by `v1.0.3`. Pushing a matching `vX.Y.Z` tag from the
+default branch runs the publish workflow, which validates the tag against the
+changelog and creates the GitHub Release; the Git tag itself publishes the module
+version.

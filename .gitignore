@@ -10,3 +10,11 @@ covprofile
 coverage.out
 coverage.html
 cover.out
+
+# Python bytecode from .github/scripts release tooling
+__pycache__/
+*.pyc
+
+# Release workflow scratch output
+/release-notes.md
+/release/
